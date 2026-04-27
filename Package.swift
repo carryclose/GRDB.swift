@@ -103,9 +103,23 @@ let package = Package(
         .target(
             name: "GRDB",
             dependencies: [
-                // GRDB+SQLCipher: GRDBSQLite dependency deleted; SQLCipher and GRDBSQLCipher dependencies uncommented.
+                // GRDB+SQLCipher: SQLCipher + GRDBSQLCipher dependencies uncommented (upstream pattern).
                 .product(name: "SQLCipher", package: "SQLCipher.swift"),
                 .target(name: "GRDBSQLCipher"),
+                // carryclose Layer 2 chain closure: re-declare GRDBSQLite as a
+                // GRDB-target dependency so SwiftPM target-isolation lets
+                // downstream consumers (notably pointfreeco/sqlite-data 1.6.1+,
+                // which depends on the GRDB *product*) see the GRDBSQLite Swift
+                // module transitively. Without this edge, sqlite-data fails to
+                // compile with `no such module 'GRDBSQLite'` even though the
+                // shim target exists in the package — SwiftPM only puts a
+                // target's deps in the import search path of consumers of that
+                // target. Conceptually different from upstream's GRDBSQLite
+                // dep (which was for GRDB's own use of system sqlite3); ours
+                // is for re-export visibility through GRDB → consumers. GRDB's
+                // own source uses #if SQLCipher to import GRDBSQLCipher, not
+                // GRDBSQLite, so this edge is purely for transitive visibility.
+                .target(name: "GRDBSQLite"),
             ],
             path: "GRDB",
             resources: [.copy("PrivacyInfo.xcprivacy")],
