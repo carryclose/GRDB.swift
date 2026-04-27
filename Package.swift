@@ -2,14 +2,28 @@
 // The swift-tools-version declares the minimum version of Swift required to build this package.
 //
 // carryclose fork of groue/GRDB.swift — sqlcipher branch.
-// Per upstream's GRDB+SQLCipher instructions in this file, the SQLCipher lines
-// are uncommented and the GRDBSQLite lines are removed. Used by carryclose's
-// iOS app for at-rest SQLCipher encryption per Architecture v2 §21 / §45 /
-// Foundation Req §136b.3.
+// Two layers of edits over upstream master:
 //
-// Maintenance: rebase this branch onto upstream `master` periodically (~10 min
-// per GRDB release). Re-apply this same set of edits if upstream's
-// SQLCipher comment markers shift.
+// 1. Upstream's documented SQLCipher pattern: uncomment SQLCipher dependency
+//    + defines + GRDBSQLCipher target; delete GRDBSQLite system-library target
+//    + product. Per upstream's own comments in this file.
+//
+// 2. carryclose-specific shim: re-add a GRDBSQLite Swift target that
+//    `@_exported import SQLCipher`s, exposing the standard sqlite3 C API
+//    under the GRDBSQLite module name. This is required because
+//    pointfreeco/sqlite-data 1.6.1+ has hardcoded `import GRDBSQLite` in
+//    4 source files; without the shim, sqlite-data fails to build against
+//    the SQLCipher-only fork. The shim routes those imports to the same
+//    SQLCipher engine GRDB uses (no two-engines-in-one-binary problem).
+//
+// Used by carryclose's iOS app for at-rest SQLCipher encryption per
+// Architecture v2 §21 / §45 / Foundation Req §136a Day 2 / §136b.3.
+//
+// Maintenance: rebase this branch onto upstream `master` periodically
+// (~10 min per GRDB release). Each rebase requires re-applying both layers
+// of edits above (Layer 1 mechanically following upstream's SQLCipher
+// comment markers; Layer 2 re-adding the GRDBSQLite Swift target +
+// Sources/GRDBSQLite/Reexport.swift).
 
 import Foundation
 import PackageDescription
@@ -64,13 +78,24 @@ let package = Package(
         .watchOS(.v7),
     ],
     products: [
-        // GRDB+SQLCipher: GRDBSQLite library deleted (carryclose uses SQLCipher).
+        // carryclose shim: GRDBSQLite library re-added as a Swift target that
+        // re-exports SQLCipher (required for sqlite-data compatibility).
+        .library(name: "GRDBSQLite", targets: ["GRDBSQLite"]),
         .library(name: "GRDB", targets: ["GRDB"]),
         .library(name: "GRDB-dynamic", type: .dynamic, targets: ["GRDB"]),
     ],
     dependencies: dependencies,
     targets: [
-        // GRDB+SQLCipher: GRDBSQLite target deleted; GRDBSQLCipher target uncommented.
+        // carryclose shim: GRDBSQLite Swift target that re-exports SQLCipher.
+        // Routes downstream `import GRDBSQLite` (e.g. sqlite-data 1.6.1+'s 4
+        // hardcoded imports) to the same SQLCipher engine GRDB uses.
+        // See Sources/GRDBSQLite/Reexport.swift for the @_exported import.
+        .target(
+            name: "GRDBSQLite",
+            dependencies: [.product(name: "SQLCipher", package: "SQLCipher.swift")],
+            path: "Sources/GRDBSQLite"
+        ),
+        // GRDB+SQLCipher: GRDBSQLCipher target uncommented (upstream pattern).
         .target(
             name: "GRDBSQLCipher",
             dependencies: [.product(name: "SQLCipher", package: "SQLCipher.swift")]
